@@ -16,11 +16,10 @@ setup(
     long_description=README,
     long_description_content_type="text/markdown",
     url="https://github.com/bbo-lab/calibcam",
-    author="BBO-lab @ caesar",
+    author="BBO lab @ Max Planck Institute for Neurobiology of Behavior — caesar",
     author_email="kay-michael.voit@mpinb.mpg.de",
-    license="BSD",
+    license="GPL-3.0-or-later",
     classifiers=[
-        "License :: OSI Approved :: BSD License",
         "Programming Language :: Python :: 3",
         "Programming Language :: Python :: 3.10",
     ],

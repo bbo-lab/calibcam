@@ -67,3 +67,12 @@ For further structure, refer to `camcalibrator.build_result()`
 
 ### BBO internal MATLAB use only:
 Use MATLAB function `mcl = cameralib.helper.mcl_from_calibcam([PATH TO MAT FILE OUTPUT OF CALIBRATION])` from bboanlysis_m to generate an MCL file.
+
+## License
+
+Copyright (C) 2021 BBO lab @ Max Planck Institute for Neurobiology of Behavior — caesar, Kay-Michael Voit,
+Arne Monsees. Contact: kay-michael.voit@mpinb.mpg.de
+
+calibcam is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any
+later version (GPL-3.0-or-later). It is distributed without any warranty. See `LICENSE`.
