@@ -39,7 +39,7 @@ def rodrigues_as_rotmats(rot_vecs):
     # return rotmat
 
 def rodrigues_as_rotmat(rotvec):
-    theta = jnp.linalg.norm(rotvec)
+
 
     def rodrigues_as_rotmat_nonzero(rotvec):
         theta = jnp.linalg.norm(rotvec)
@@ -49,7 +49,9 @@ def rodrigues_as_rotmat(rotvec):
         R = jnp.eye(3) + jnp.sin(theta) * K + (1 - jnp.cos(theta)) * jnp.dot(K, K)
         return R
 
-    def rodrigues_as_rotmat_zero(rotvec):
-        return jnp.full((3,3), 1.23456)
-
-    return jax.lax.cond(theta == 0, rodrigues_as_rotmat_nonzero, rodrigues_as_rotmat_nonzero, rotvec)
+    # def rodrigues_as_rotmat_zero(rotvec):
+    #     return jnp.full((3,3), 1.23456)
+    #
+    # theta = jnp.linalg.norm(rotvec)
+    # return jax.lax.cond(theta == 0, rodrigues_as_rotmat_nonzero, rodrigues_as_rotmat_nonzero, rotvec)
+    return rodrigues_as_rotmat_nonzero(rotvec)
