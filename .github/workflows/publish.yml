@@ -1,0 +1,61 @@
+name: Publish to PyPI
+
+# Runs when a version tag (v4.2.1) is pushed: builds sdist and wheel and uploads them to PyPI.
+# The tag has to be "v" + __version__ of calibcam/__init__.py, otherwise nothing is uploaded.
+#
+# No password or token is stored: PyPI trusts this workflow of this repository ("trusted publishing").
+# One-time setup:
+#   pypi.org -> project bbo-calibcam -> Settings -> Publishing -> add a GitHub publisher with
+#     owner: bbo-lab, repository: calibcam, workflow: publish.yml, environment: pypi
+#   github.com/bbo-lab/calibcam -> Settings -> Environments -> new environment "pypi"
+#     (optional there: required reviewers, and "v*" as the only tags that may deploy)
+#
+# Release:  set __version__, commit, then  git tag v4.2.1 && git push origin main v4.2.1
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+jobs:
+  build:
+    name: Build distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build
+      - name: Tag has to match the version of the package
+        run: |
+          version=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('calibcam/__init__.py').read()).group(1))")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match __version__ $version in calibcam/__init__.py"
+            exit 1
+          fi
+          ls dist
+          test -f "dist/bbo_calibcam-$version.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: Upload to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/bbo-calibcam
+    permissions:
+      id-token: write  # for trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
