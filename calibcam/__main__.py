@@ -159,7 +159,7 @@ def main():
 
         files = glob(str(Path(recFileNames[0]) / "*"))
         recFileNames = sorted(
-            [f for f in files if f.endswith(".ccv") or f.endswith(".mp4")]
+            [f for f in files if f.endswith((".ccv", ".mkv", ".mp4"))]
         )
 
     n_cams = len(recFileNames)
