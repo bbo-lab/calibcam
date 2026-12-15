@@ -1,3 +1,4 @@
+import logging
 import multiprocessing
 from pathlib import Path
 
@@ -9,12 +10,26 @@ from joblib import Parallel, delayed
 from svidreader import filtergraph
 
 from calibcam import camfunctions, helper
-from calibcam.calibrator_opts import finalize_aruco_detector_opts
+from calibcam.detection_backends import DetectionBackend, get_detection_backend
 from calibcamlib import Board, Detections
+
+logger = logging.getLogger(__name__)
 
 
 def detect_corners(rec_file_names, boards, opts, rec_pipelines=None):
     print('DETECTING FEATURES')
+    backend_name = opts["detection_opts"].get("backend", "opencv")
+    backend = get_detection_backend(backend_name)()
+    if not backend.uses_preprocessing:
+        ignored = [name for name, enabled in (
+            ("clahe", opts["detection_opts"]["clahe"]),
+            ("gamma_correction", opts.get("gamma_correction", None) is not None),
+            ("color_convert", not isinstance(opts["color_convert"], bool)),
+        ) if enabled]
+        if ignored:
+            logger.warning(f"Detection backend {backend_name!r} works on raw frames, "
+                           f"ignoring preprocessing options: {', '.join(ignored)}")
+
     if isinstance(opts['frames_offsets'], bool):
         frames_offsets = np.zeros(len(rec_file_names))
     else:
@@ -67,10 +82,13 @@ def detect_corners(rec_file_names, boards, opts, rec_pipelines=None):
         for rec_file_name, brd, frames_list, offset, rec_pipeline \
                 in zip(rec_file_names, boards, frames_lists, frames_offsets, rec_pipelines):
             detections_cams.append(detect_corners_cam(
-                rec_file_name, opts, brd, frames_list, rec_pipeline=rec_pipeline))
+                rec_file_name, opts, brd, frames_list, rec_pipeline=rec_pipeline,
+                backend=backend))
     else:
         detections_cams = Parallel(n_jobs=int(np.floor(multiprocessing.cpu_count() // opts['detect_cpu_divisor'])))(
-            delayed(detect_corners_cam)(rec_file_name, opts, brd, frames_list, rec_pipeline=rec_pipeline)
+            delayed(detect_corners_cam)(
+                rec_file_name, opts, brd, frames_list, rec_pipeline=rec_pipeline,
+                backend=backend)
             for rec_file_name, brd, frames_list, offset, rec_pipeline
             in zip(rec_file_names, boards, frames_lists, frames_offsets, rec_pipelines))
 
@@ -79,9 +97,16 @@ def detect_corners(rec_file_names, boards, opts, rec_pipelines=None):
     return detections
 
 
-def detect_corners_cam(video, opts, board: Board, frames_list, rec_pipeline=None):
+def detect_corners_cam(video, opts, board: Board, frames_list, rec_pipeline=None, *,
+                       backend: DetectionBackend):
     board_params = board.get_board_params()
     board_start_id = board.get_board_ids()[0]
+
+    detection_context = backend.create_context(
+        video,
+        board,
+        opts,
+    )
 
     reader = filtergraph.get_reader(video, backend="iio", cache=False)
     if rec_pipeline is not None:
@@ -111,65 +136,15 @@ def detect_corners_cam(video, opts, board: Board, frames_list, rec_pipeline=None
 
         frame = reader.get_data(frame_idx)
 
-        if opts.get("gamma_correction", None) is not None:  # TODO: Generalize this
-            frame -= np.min(frame)
-            frame = frame.astype(np.float64)
-            frame /= np.max(frame)
-            frame = np.sqrt(frame)
-            frame = (frame * 255).astype(np.uint8)
+        if backend.uses_preprocessing:
+            frame = preprocess_frame(frame, opts)
 
-        if opts['detection_opts']['clahe']:
-            if frame.dtype != np.uint8:
-                frame8 = cv2.convertScaleAbs(frame, alpha=255.0 / frame.max())
-            else:
-                frame8 = frame
+        charuco_corners, charuco_ids = backend.detect_frame(
+            frame,
+            frame_idx,
+            detection_context,
+        )
 
-            if frame8.ndim>2:
-                lab = cv2.cvtColor(frame8, cv2.COLOR_BGR2LAB)
-                l = cv2.split(lab)[0]
-            else:
-                l = frame8
-
-            clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
-            frame = clahe.apply(l)
-
-        # color management
-        if not isinstance(opts['color_convert'], bool) and len(frame.shape) > 2:
-            frame = cv2.cvtColor(frame, opts['color_convert'])  # noqa
-
-        dictionary = cv2.aruco.getPredefinedDictionary(board_params["dictionary_type"])
-        parameters = finalize_aruco_detector_opts(opts['detection_opts']['aruco_detect'])
-
-        detector = cv2.aruco.ArucoDetector(dictionary, parameters["parameters"])
-
-        # corner detection
-        corners, ids, rejected_img_points = detector.detectMarkers(frame)
-        # corners, ids, rejected_img_points = \
-        #     cv2.aruco.detectMarkers(frame,  # noqa
-        #                             cv2.aruco.getPredefinedDictionary(board_params['dictionary_type']),  # noqa
-        #                             )
-
-        if len(corners) == 0:
-            continue
-
-        board_obj = board.get_cv2_board()
-
-        # corner refinement
-        corners_ref, ids_ref = \
-            cv2.aruco.refineDetectedMarkers(frame,  # noqa
-                                            board_obj,
-                                            corners,
-                                            ids,
-                                            rejected_img_points,
-                                            **finalize_aruco_detector_opts(opts['detection_opts']['aruco_refine']))[0:2]
-
-        # corner interpolation
-        retval, charuco_corners, charuco_ids = \
-            cv2.aruco.interpolateCornersCharuco(corners_ref,  # noqa
-                                                ids_ref,
-                                                frame,
-                                                board_obj,
-                                                **opts['detection_opts']['aruco_interpolate'])
         if charuco_corners is None:
             continue
 
@@ -221,3 +196,34 @@ def detect_corners_cam(video, opts, board: Board, frames_list, rec_pipeline=None
     }
 
     return Detections.from_list(markers_list)  # corners_cam, ids_cam, fin_frames_mask
+
+
+def preprocess_frame(frame, opts):
+    """Common frame preprocessing applied before detection backends that use it."""
+    if opts.get("gamma_correction", None) is not None:  # TODO: Generalize this
+        frame -= np.min(frame)
+        frame = frame.astype(np.float64)
+        frame /= np.max(frame)
+        frame = np.sqrt(frame)
+        frame = (frame * 255).astype(np.uint8)
+
+    if opts['detection_opts']['clahe']:
+        if frame.dtype != np.uint8:
+            frame8 = cv2.convertScaleAbs(frame, alpha=255.0 / frame.max())
+        else:
+            frame8 = frame
+
+        if frame8.ndim > 2:
+            lab = cv2.cvtColor(frame8, cv2.COLOR_BGR2LAB)
+            l_channel = cv2.split(lab)[0]
+        else:
+            l_channel = frame8
+
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        frame = clahe.apply(l_channel)
+
+    # color management
+    if not isinstance(opts['color_convert'], bool) and len(frame.shape) > 2:
+        frame = cv2.cvtColor(frame, opts['color_convert'])  # noqa
+
+    return frame
