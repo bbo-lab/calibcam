@@ -4,8 +4,8 @@ channels:
 dependencies:
   - python=3.10
   - numpy<2
-  - opencv>=4.7.0
-  - py-opencv>=4.7.0
+  - opencv>=4.7.0,<5  # OpenCV 5 removed the legacy aruco functions
+  - py-opencv>=4.7.0,<5
   - pyyaml
   - scipy
   - imageio
