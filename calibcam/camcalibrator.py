@@ -656,7 +656,10 @@ def save_multicalibration(result_path, result, board_result=None):
             yaml.dump(yaml_helper.numpy_collection_to_list(board_result), yml_file, default_flow_style=True)
 
     np.save(result_path.with_suffix('.npy'), result)
-    scipy_io_savemat(result_path.with_suffix('.mat'), result)
+
+    result_mat = deepcopy(result)
+    del result_mat["info"]["vid_headers"]
+    scipy_io_savemat(result_path.with_suffix('.mat'), result_mat)
     with open(result_path.with_suffix('.yml'), "w") as yml_file:
         yaml.dump(yaml_helper.numpy_collection_to_list(result), yml_file, default_flow_style=True)
     print(f'Saved multi camera calibration to file {result_path}')
