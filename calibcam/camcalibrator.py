@@ -542,6 +542,13 @@ class CamCalibrator:
 
         return calibs_fit, rvecs_boards, tvecs_boards, min_result, args
 
+    def get_unit(self):
+        """Unit of the boards and therefore of the calibration. Boards that do not name theirs are in cm."""
+        units = list(dict.fromkeys(brd.get_board_params().get('unit') or 'cm' for brd in self.boards))
+        if len(units) > 1:
+            logger.warning(f"The boards have different units ({', '.join(units)}), {units[0]} is written to the result")
+        return units[0]
+
     def build_result(self, calibs, used_frames_ids, other=None):
         # Result should contain the calibration parameters plus all information to reproduce them
         # Siince a calibration can be
@@ -557,6 +564,7 @@ class CamCalibrator:
         result = {
             'version': 4,  # Increase when this structure changes
             'calibs': calibs,
+            'board_params': {'unit': self.get_unit()},  # Unit of tvec_cam, where calibcamlib.Camerasystem.load reads it
 
             # Headers. No content structure guaranteed
             'info': {  # Additional nonessential info from the calibration process

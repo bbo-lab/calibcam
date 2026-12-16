@@ -63,6 +63,8 @@ Generated `multicam_calibration.npy/mat/yml` holds a dictionary/struct with the 
 * 'A': (3,3) - Camera matrix
 * 'k': (5,) - Camera distortion coefficients
 ```
+`"board_params"` holds the `"unit"` of the translation vectors, which is that of the board (`"cm"` if the board file does not name one).
+
 For further structure, refer to `camcalibrator.build_result()`
 
 ### BBO internal MATLAB use only:
